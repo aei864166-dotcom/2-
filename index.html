@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#070b14" />
+  <title>네온 에어하키 — 방 만들기 2인용 대전</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #060913;
+      --table-bg: #0a1020;
+      --p1: #22d3ee;
+      --p2: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --panel: rgba(15, 23, 42, 0.92);
+      --border: rgba(148, 163, 184, 0.24);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 50%, #10192f 0%, var(--bg) 74%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      touch-action: none;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    }
+
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 22px;
+      box-shadow:
+        0 0 0 1px rgba(148, 163, 184, 0.2),
+        0 20px 60px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+      background: var(--table-bg);
+    }
+
+    /* HUD */
+    .top-pill {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      z-index: 16;
+      white-space: nowrap;
+    }
+
+    .top-pill.hidden {
+      display: none;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+    .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
+
+    .score-rail {
+      position: absolute;
+      top: 50%;
+      left: 10px;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      z-index: 14;
+      pointer-events: none;
+    }
+
+    .score-pill {
+      min-width: 40px;
+      height: 40px;
+      padding: 0 8px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: transform 0.18s ease;
+    }
+
+    .score-pill.top {
+      color: var(--p2);
+      border-color: rgba(251, 113, 133, 0.45);
+      box-shadow: 0 0 14px rgba(251, 113, 133, 0.25);
+    }
+
+    .score-pill.top.rotated {
+      transform: rotate(180deg);
+    }
+
+    .score-pill.bottom {
+      color: var(--p1);
+      border-color: rgba(34, 211, 238, 0.45);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.25);
+    }
+
+    .score-pill.bump {
+      transform: scale(1.26);
+    }
+
+    .score-pill.top.rotated.bump {
+      transform: rotate(180deg) scale(1.26);
+    }
+
+    .score-divider {
+      width: 22px;
+      height: 2px;
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 2px;
+    }
+
+    .side-bar {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 15;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.74);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Goal Banner */
+    .goal-banner {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-shadow: 0 0 24px currentColor;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.2s ease;
+      z-index: 20;
+    }
+    .goal-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(248, 250, 252, 0.25);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(6, 9, 19, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 22px;
+      z-index: 30;
+      transition: opacity 0.2s ease;
+      overflow-y: auto;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 350px;
+      background: var(--panel);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 24px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--p1);
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 27px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, var(--p1), #e2e8f0, var(--p2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      margin: 7px 0 16px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(2, 6, 23, 0.65);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      margin-bottom: 14px;
+    }
+
+    .tabs button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 9px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tabs button.active {
+      background: rgba(248, 250, 252, 0.14);
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px rgba(248, 250, 252, 0.22);
+    }
+
+    .panel-section {
+      display: none;
+      text-align: left;
+    }
+    .panel-section.active {
+      display: block;
+    }
+
+    .option-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .seg {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 6px;
+      background: rgba(2, 6, 23, 0.6);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      margin-bottom: 12px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .seg button.active {
+      background: rgba(248, 250, 252, 0.14);
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px rgba(248, 250, 252, 0.25);
+    }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #06101e;
+      background: linear-gradient(90deg, var(--p1), #67e8f9 45%, #fda4af 100%);
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(34, 211, 238, 0.24);
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      background: rgba(30, 41, 59, 0.65);
+      cursor: pointer;
+    }
+    .btn-secondary:active { transform: scale(0.97); }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .join-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .code-input {
+      flex: 1;
+      min-width: 0;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(2, 6, 23, 0.8);
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      text-align: center;
+      text-transform: uppercase;
+      padding: 10px 10px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .code-input:focus {
+      border-color: var(--p2);
+      box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.25);
+    }
+
+    .btn-join {
+      border: none;
+      border-radius: 12px;
+      padding: 0 18px;
+      background: var(--p2);
+      color: #0b1120;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-join:active { transform: scale(0.96); }
+    .btn-join:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .room-box {
+      margin: 12px 0;
+      padding: 16px 12px;
+      border-radius: 16px;
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px dashed rgba(34, 211, 238, 0.45);
+      text-align: center;
+    }
+
+    .room-code-text {
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 0.24em;
+      color: var(--p1);
+      text-shadow: 0 0 18px rgba(34, 211, 238, 0.4);
+      padding-left: 0.24em;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 2px solid rgba(148, 163, 184, 0.3);
+      border-top-color: var(--p1);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .notice {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      color: #fde68a;
+      font-size: 11px;
+      line-height: 1.45;
+      text-align: left;
+    }
+
+    .notice.err {
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.35);
+      color: #fecaca;
+    }
+
+    .win-title {
+      font-size: 26px;
+      font-weight: 900;
+      margin: 4px 0 6px;
+    }
+    .win-score {
+      font-size: 40px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      margin: 10px 0 14px;
+    }
+    .win-score .c1 { color: var(--p1); }
+    .win-score .c2 { color: var(--p2); }
+    .win-score .sep { color: var(--muted); margin: 0 8px; font-size: 28px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="board-wrap" id="boardWrap">
+      <canvas id="gameCanvas" aria-label="네온 에어하키 게임 화면"></canvas>
+
+      <div class="top-pill hidden" id="netPill">
+        <span class="dot" id="netDot"></span>
+        <span id="netLabel">방 A1B2 · 연결됨</span>
+      </div>
+
+      <div class="score-rail" id="scoreRail">
+        <div class="score-pill top" id="scoreTop">0</div>
+        <div class="score-divider"></div>
+        <div class="score-pill bottom" id="scoreBottom">0</div>
+      </div>
+
+      <div class="side-bar">
+        <button class="icon-btn" id="btnSound" type="button" title="소리 켜기/끄기" aria-label="소리 켜기 또는 끄기">
+          <svg id="iconSoundOn" viewBox="0 0 24 24">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <svg id="iconSoundOff" viewBox="0 0 24 24" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnPause" type="button" title="일시정지" aria-label="일시정지">
+          <svg viewBox="0 0 24 24">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+        </button>
+      </div>
+
+      <div class="goal-banner" id="goalBanner">GOAL!</div>
+      <div class="toast" id="toast"></div>
+
+      <!-- Main Lobby Overlay -->
+      <div class="overlay" id="startOverlay">
+        <div class="card">
+          <div class="badge">실시간 방 코드 대전</div>
+          <h1>네온 에어하키</h1>
+          <p class="subtitle">한 명이 방을 만들고, 다른 폰에서<br />코드만 입력해 바로 대결하세요.</p>
+
+          <div class="tabs" id="lobbyTabs">
+            <button type="button" data-tab="online" class="active">방 만들어서 대전</button>
+            <button type="button" data-tab="local">혼자 / 한 폰</button>
+          </div>
+
+          <!-- Online Room Tab -->
+          <div class="panel-section active" id="tabOnline">
+            <span class="option-label">승리 점수 (방장 기준)</span>
+            <div class="seg" id="targetSegOnline">
+              <button type="button" data-target="5">5점</button>
+              <button type="button" data-target="7" class="active">7점</button>
+              <button type="button" data-target="10">10점</button>
+            </div>
+
+            <button class="btn-primary" id="btnCreateRoom" type="button">방 만들기 (호스트)</button>
+
+            <div style="margin:14px 0 4px; text-align:center; font-size:11px; color:var(--muted); font-weight:700;">또는 친구 방 코드 입력</div>
+            <div class="join-row">
+              <input class="code-input" id="joinCodeInput" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" aria-label="방 코드 입력" />
+              <button class="btn-join" id="btnJoinRoom" type="button">입장</button>
+            </div>
+
+            <div class="notice err" id="netError" style="display:none;"></div>
+            <div class="notice" id="peerTip">
+              두 폰 모두 같은 웹페이지를 크롬 등 브라우저로 열어 접속하면 서버 없이 P2P로 바로 연결됩니다.
+            </div>
+          </div>
+
+          <!-- Local / AI Tab -->
+          <div class="panel-section" id="tabLocal">
+            <span class="option-label">게임 모드</span>
+            <div class="seg" id="localModeSeg">
+              <button type="button" data-mode="ai" class="active">1인 vs AI</button>
+              <button type="button" data-mode="2p">한 폰 2인용</button>
+            </div>
+
+            <span class="option-label">승리 점수</span>
+            <div class="seg" id="targetSegLocal">
+              <button type="button" data-target="5">5점</button>
+              <button type="button" data-target="7" class="active">7점</button>
+              <button type="button" data-target="10">10점</button>
+            </div>
+
+            <button class="btn-primary" id="btnStartLocal" type="button">바로 시작</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Waiting Room Overlay (Host) -->
+      <div class="overlay hidden" id="waitOverlay">
+        <div class="card">
+          <div class="badge">호스트 대기실</div>
+          <h2 style="margin:2px 0 6px; font-size:21px; font-weight:900;">친구 입장 대기 중</h2>
+          <p class="subtitle" style="margin-bottom:10px;">상대방 폰에서 아래 4자리 코드를 입력하세요.</p>
+
+          <div class="room-box">
+            <div class="room-code-text" id="hostCodeDisplay">----</div>
+            <div class="status-line">
+              <span class="spinner"></span>
+              <span id="hostStatusText">연결 서버 준비 중...</span>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <button class="btn-secondary" style="margin-top:0;" id="btnCopyCode" type="button">코드 복사</button>
+            <button class="btn-secondary" style="margin-top:0;" id="btnShareCode" type="button">공유하기</button>
+          </div>
+          <button class="btn-secondary" id="btnCancelRoom" type="button">방 나가기</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="card">
+          <div class="badge">일시정지</div>
+          <h2 style="margin:6px 0 12px; font-size:22px; font-weight:800;">잠시 멈춤</h2>
+          <button class="btn-primary" id="btnResume" type="button">계속하기</button>
+          <button class="btn-secondary" id="btnRestartFromPause" type="button">처음부터 다시</button>
+          <button class="btn-secondary" id="btnMenuFromPause" type="button">로비로 나가기</button>
+        </div>
+      </div>
+
+      <!-- Win Overlay -->
+      <div class="overlay hidden" id="winOverlay">
+        <div class="card">
+          <div class="badge" id="winBadge">경기 종료</div>
+          <div class="win-title" id="winTitle">승리!</div>
+          <div class="win-score">
+            <span class="c2" id="winP2">0</span>
+            <span class="sep">:</span>
+            <span class="c1" id="winP1">0</span>
+          </div>
+          <button class="btn-primary" id="btnRematch" type="button">한 판 더!</button>
+          <button class="btn-secondary" id="btnMenuFromWin" type="button">로비로 돌아가기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Canonical virtual rink space so both phones share identical physics & proportions
+      const VW = 400;
+      const VH = 680;
+      const VPAD = 14;
+      const VGOAL_W = 152;
+      const VGOAL_HALF = VGOAL_W / 2;
+      const VMALLET_R = 29;
+      const VPUCK_R = 17;
+
+      const PEER_PREFIX = 'neon-ah-room-';
+      const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+      // DOM elements
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const boardWrap = document.getElementById('boardWrap');
+
+      const netPill = document.getElementById('netPill');
+      const netDot = document.getElementById('netDot');
+      const netLabel = document.getElementById('netLabel');
+      const scoreTopEl = document.getElementById('scoreTop');
+      const scoreBottomEl = document.getElementById('scoreBottom');
+      const goalBanner = document.getElementById('goalBanner');
+      const toastEl = document.getElementById('toast');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const waitOverlay = document.getElementById('waitOverlay');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const winOverlay = document.getElementById('winOverlay');
+
+      const hostCodeDisplay = document.getElementById('hostCodeDisplay');
+      const hostStatusText = document.getElementById('hostStatusText');
+      const joinCodeInput = document.getElementById('joinCodeInput');
+      const btnCreateRoom = document.getElementById('btnCreateRoom');
+      const btnJoinRoom = document.getElementById('btnJoinRoom');
+      const btnCopyCode = document.getElementById('btnCopyCode');
+      const btnShareCode = document.getElementById('btnShareCode');
+      const btnCancelRoom = document.getElementById('btnCancelRoom');
+      const netError = document.getElementById('netError');
+
+      const btnStartLocal = document.getElementById('btnStartLocal');
+      const btnPause = document.getElementById('btnPause');
+      const btnResume = document.getElementById('btnResume');
+      const btnRestartFromPause = document.getElementById('btnRestartFromPause');
+      const btnMenuFromPause = document.getElementById('btnMenuFromPause');
+      const btnRematch = document.getElementById('btnRematch');
+      const btnMenuFromWin = document.getElementById('btnMenuFromWin');
+      const btnSound = document.getElementById('btnSound');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+
+      const winTitle = document.getElementById('winTitle');
+      const winP1 = document.getElementById('winP1');
+      const winP2 = document.getElementById('winP2');
+
+      // Game mode & state
+      let mode = 'ai'; // 'host' | 'guest' | 'ai' | '2p'
+      let localMode = 'ai';
+      let targetScore = 7;
+      let state = 'menu'; // 'menu' | 'waiting' | 'playing' | 'paused' | 'goal' | 'gameover'
+      let soundEnabled = true;
+
+      // Networking state (PeerJS WebRTC P2P)
+      let peer = null;
+      let conn = null;
+      let roomCode = '';
+      let pingMs = null;
+      let pingTimer = null;
+      let lastSendTime = 0;
+
+      // Render transform (maps virtual 400x680 cleanly into canvas)
+      let cw = 400, ch = 680, dpr = 1;
+      let scale = 1, offX = 0, offY = 0;
+
+      // Canonical simulation entities (host/local runs in canonical space; guest mirrors vertically)
+      const scores = { p1: 0, p2: 0 };
+      let serveTo = 'p1';
+      let goalTimer = 0;
+      let shakeTime = 0;
+      let shakeStrength = 0;
+      let rafId = null;
+      let lastTime = 0;
+
+      const p1 = { x: VW / 2, y: VH * 0.8, vx: 0, vy: 0, targetX: null, targetY: null, touchId: null, color: '#22d3ee', glow: 'rgba(34,211,238,0.65)' };
+      const p2 = { x: VW / 2, y: VH * 0.2, vx: 0, vy: 0, targetX: null, targetY: null, touchId: null, color: '#fb7185', glow: 'rgba(251,113,133,0.65)' };
+      const puck = { x: VW / 2, y: VH / 2, vx: 0, vy: 0, trail: [] };
+
+      const particles = [];
+      const keys = Object.create(null);
+
+      // Toast helper (no alert())
+      let toastTimeout = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function showNetError(msg) {
+        netError.textContent = msg;
+        netError.style.display = 'block';
+      }
+
+      function clearNetError() {
+        netError.style.display = 'none';
+        netError.textContent = '';
+      }
+
+      // Web Audio API synthesizer
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, duration, type = 'sine', volume = 0.14, freqEnd = null) {
+        if (!soundEnabled) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (freqEnd !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+          }
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      function playHitSound(intensity) {
+        const vol = Math.min(0.22, 0.06 + intensity * 0.14);
+        const f = 190 + Math.min(360, intensity * 300);
+        playTone(f, 0.085, 'triangle', vol, f * 0.45);
+      }
+
+      function playWallSound(intensity) {
+        const vol = Math.min(0.14, 0.04 + intensity * 0.1);
+        playTone(135 + intensity * 120, 0.06, 'sine', vol, 75);
+      }
+
+      function playGoalSound() {
+        playTone(523.25, 0.14, 'sawtooth', 0.12, 659.25);
+        setTimeout(() => playTone(659.25, 0.16, 'sawtooth', 0.12, 783.99), 110);
+        setTimeout(() => playTone(1046.5, 0.28, 'triangle', 0.14, 880), 230);
+      }
+
+      function playWinSound() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+          setTimeout(() => playTone(n, 0.22, 'triangle', 0.15), i * 110);
+        });
+      }
+
+      function loadSettings() {
+        try {
+          if (localStorage.getItem('neon_air_hockey_sound') === '0') {
+            soundEnabled = false;
+            iconSoundOn.style.display = 'none';
+            iconSoundOff.style.display = 'block';
+          }
+          // Pre-fill room code from URL hash if shared as #ROOM=ABCD
+          const hash = window.location.hash || '';
+          const match = hash.match(/ROOM=([A-Z0-9]{4})/i);
+          if (match) {
+            joinCodeInput.value = match[1].toUpperCase();
+          }
+        } catch (_) {}
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return fallbackCopy(text);
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+        return Promise.resolve();
+      }
+
+      function genRoomCode() {
+        let code = '';
+        for (let i = 0; i < 4; i++) {
+          code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+        }
+        return code;
+      }
+
+      function updateNetPill(status = 'ok') {
+        if (mode !== 'host' && mode !== 'guest') {
+          netPill.classList.add('hidden');
+          return;
+        }
+        netPill.classList.remove('hidden');
+        netDot.className = 'dot' + (status === 'warn' ? ' warn' : status === 'err' ? ' err' : '');
+        const roleText = mode === 'host' ? '방장' : '게스트';
+        const pingText = pingMs !== null ? ` · ${pingMs}ms` : '';
+        netLabel.textContent = `방 ${roomCode} (${roleText})${pingText}`;
+      }
+
+      function cleanupNetwork() {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (conn) {
+          try { conn.close(); } catch (_) {}
+          conn = null;
+        }
+        if (peer) {
+          try { peer.destroy(); } catch (_) {}
+          peer = null;
+        }
+        pingMs = null;
+        netPill.classList.add('hidden');
+      }
+
+      function sendNet(payload) {
+        if (conn && conn.open) {
+          try { conn.send(payload); } catch (_) {}
+        }
+      }
+
+      function startPingLoop() {
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (conn && conn.open) {
+            sendNet({ t: 'ping', ts: performance.now() });
+          }
+        }, 2000);
+      }
+
+      function setupConnection(connection, isHost) {
+        conn = connection;
+        conn.on('open', () => {
+          updateNetPill('ok');
+          startPingLoop();
+          if (isHost) {
+            hostStatusText.textContent = '상대방 입장 완료! 곧 시작합니다.';
+            waitOverlay.classList.add('hidden');
+            startMatch();
+            sendNet({ t: 'start', targetScore, serveTo });
+          } else {
+            showToast(`방 ${roomCode} 입장 완료!`);
+            startOverlay.classList.add('hidden');
+            waitOverlay.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            winOverlay.classList.add('hidden');
+            state = 'playing';
+          }
+        });
+
+        conn.on('data', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+
+          if (msg.t === 'ping') {
+            sendNet({ t: 'pong', ts: msg.ts });
+            return;
+          }
+          if (msg.t === 'pong') {
+            pingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+            updateNetPill('ok');
+            return;
+          }
+
+          if (isHost) {
+            if (msg.t === 'move') {
+              // Guest sends normalized coords from their own (bottom) viewpoint -> mirror back to canonical P2 (top)
+              p2.targetX = (1 - msg.nx) * VW;
+              p2.targetY = (1 - msg.ny) * VH;
+            } else if (msg.t === 'rematch') {
+              startMatch();
+              sendNet({ t: 'start', targetScore, serveTo });
+            } else if (msg.t === 'pause') {
+              setPaused(!!msg.paused, false);
+            }
+          } else {
+            // Guest receives authoritative state from host
+            if (msg.t === 'start') {
+              targetScore = msg.targetScore || 7;
+              scores.p1 = 0;
+              scores.p2 = 0;
+              particles.length = 0;
+              puck.trail.length = 0;
+              updateScoreUI();
+              winOverlay.classList.add('hidden');
+              pauseOverlay.classList.add('hidden');
+              goalBanner.classList.remove('show');
+              state = 'playing';
+            } else if (msg.t === 'state') {
+              p1.x = msg.p1x; p1.y = msg.p1y;
+              p2.x = msg.p2x; p2.y = msg.p2y;
+              puck.x = msg.px; puck.y = msg.py;
+              puck.trail.push({ x: puck.x, y: puck.y });
+              if (puck.trail.length > 10) puck.trail.shift();
+              if (scores.p1 !== msg.s1 || scores.p2 !== msg.s2) {
+                scores.p1 = msg.s1;
+                scores.p2 = msg.s2;
+                updateScoreUI();
+              }
+            } else if (msg.t === 'hit') {
+              playHitSound(msg.imp || 0.5);
+              spawnParticles(msg.x, msg.y, msg.c, 8, 0.7);
+              if ((msg.imp || 0) > 0.5) triggerShake(3.5, 0.08);
+            } else if (msg.t === 'wall') {
+              playWallSound(msg.imp || 0.4);
+              spawnParticles(msg.x, msg.y, '#94a3b8', 5, 0.45);
+            } else if (msg.t === 'goal') {
+              scores.p1 = msg.s1;
+              scores.p2 = msg.s2;
+              updateScoreUI(msg.scorer);
+              playGoalSound();
+              triggerShake(10, 0.32);
+              const color = msg.scorer === 'p2' ? '#fb7185' : '#22d3ee';
+              spawnParticles(msg.x, msg.y, color, 30, 1.4);
+              goalBanner.textContent = msg.scorer === 'p2' ? 'GOAL!' : '실점!';
+              goalBanner.style.color = color;
+              goalBanner.classList.add('show');
+              setTimeout(() => goalBanner.classList.remove('show'), 950);
+            } else if (msg.t === 'win') {
+              scores.p1 = msg.s1;
+              scores.p2 = msg.s2;
+              updateScoreUI();
+              showWinOverlay(msg.winner);
+            } else if (msg.t === 'pause') {
+              setPaused(!!msg.paused, false);
+            }
+          }
+        });
+
+        conn.on('close', () => {
+          updateNetPill('err');
+          showToast('상대방과 연결이 끊어졌습니다.');
+          if (state === 'playing' || state === 'goal' || state === 'paused') {
+            setTimeout(() => returnToLobby(), 1200);
+          }
+        });
+
+        conn.on('error', () => {
+          updateNetPill('err');
+          showToast('연결 오류가 발생했습니다.');
+        });
+      }
+
+      function createRoom(retries = 0) {
+        clearNetError();
+        if (typeof Peer === 'undefined') {
+          showNetError('실시간 연결 모듈(PeerJS)을 불러오지 못했습니다. 인터넷 연결을 확인하거나 "혼자 / 한 폰" 탭을 이용해 주세요.');
+          return;
+        }
+        ensureAudio();
+        cleanupNetwork();
+        mode = 'host';
+        roomCode = genRoomCode();
+        hostCodeDisplay.textContent = roomCode;
+        hostStatusText.textContent = '시그널링 서버 연결 중...';
+        startOverlay.classList.add('hidden');
+        waitOverlay.classList.remove('hidden');
+        state = 'waiting';
+
+        try {
+          peer = new Peer(PEER_PREFIX + roomCode, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
+        } catch (err) {
+          waitOverlay.classList.add('hidden');
+          startOverlay.classList.remove('hidden');
+          showNetError('방 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+          return;
+        }
+
+        peer.on('open', () => {
+          hostStatusText.textContent = '친구 폰에서 코드 입력 대기 중...';
+          updateNetPill('warn');
+        });
+
+        peer.on('connection', (incoming) => {
+          if (conn && conn.open) {
+            try { incoming.close(); } catch (_) {}
+            return;
+          }
+          setupConnection(incoming, true);
+        });
+
+        peer.on('error', (err) => {
+          if (err && err.type === 'unavailable-id' && retries < 4) {
+            createRoom(retries + 1);
+            return;
+          }
+          cleanupNetwork();
+          waitOverlay.classList.add('hidden');
+          startOverlay.classList.remove('hidden');
+          state = 'menu';
+          showNetError('네트워크 연결에 실패했습니다. (일부 미리보기 환경에서는 외부 방 연결이 제한될 수 있습니다. 브라우저에서 직접 열어 보세요.)');
+        });
+      }
+
+      function joinRoom() {
+        clearNetError();
+        const code = (joinCodeInput.value || '').trim().toUpperCase();
+        if (code.length !== 4) {
+          showNetError('4자리 방 코드를 정확히 입력해 주세요.');
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          showNetError('실시간 연결 모듈(PeerJS)을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+          return;
+        }
+        ensureAudio();
+        cleanupNetwork();
+        mode = 'guest';
+        roomCode = code;
+        btnJoinRoom.disabled = true;
+        btnJoinRoom.textContent = '연결중';
+        showToast(`방 ${code} 접속 시도 중...`);
+
+        try {
+          peer = new Peer(undefined, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
+        } catch (err) {
+          btnJoinRoom.disabled = false;
+          btnJoinRoom.textContent = '입장';
+          showNetError('연결 초기화에 실패했습니다.');
+          return;
+        }
+
+        const failTimer = setTimeout(() => {
+          if (!conn || !conn.open) {
+            cleanupNetwork();
+            btnJoinRoom.disabled = false;
+            btnJoinRoom.textContent = '입장';
+            showNetError(`방 ${code}에 연결할 수 없습니다. 코드와 네트워크를 확인해 주세요.`);
+          }
+        }, 10000);
+
+        peer.on('open', () => {
+          const outgoing = peer.connect(PEER_PREFIX + code, { reliable: false });
+          outgoing.on('open', () => {
+            clearTimeout(failTimer);
+            btnJoinRoom.disabled = false;
+            btnJoinRoom.textContent = '입장';
+          });
+          setupConnection(outgoing, false);
+        });
+
+        peer.on('error', () => {
+          clearTimeout(failTimer);
+          cleanupNetwork();
+          btnJoinRoom.disabled = false;
+          btnJoinRoom.textContent = '입장';
+          showNetError(`방 ${code}을(를) 찾을 수 없거나 연결이 차단되었습니다.`);
+        });
+      }
+
+      function returnToLobby() {
+        cleanupNetwork();
+        state = 'menu';
+        goalTimer = 0;
+        waitOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        winOverlay.classList.add('hidden');
+        goalBanner.classList.remove('show');
+        startOverlay.classList.remove('hidden');
+        resetPositions('none');
+      }
+
+      function resize() {
+        const rect = boardWrap.getBoundingClientRect();
+        cw = Math.max(260, Math.floor(rect.width));
+        ch = Math.max(380, Math.floor(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(cw * dpr);
+        canvas.height = Math.floor(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        scale = Math.min(cw / VW, ch / VH);
+        offX = (cw - VW * scale) / 2;
+        offY = (ch - VH * scale) / 2;
+        draw();
+      }
+
+      function screenToVirtual(clientX, clientY) {
+        const r = canvas.getBoundingClientRect();
+        const sx = clientX - r.left;
+        const sy = clientY - r.top;
+        return {
+          x: (sx - offX) / scale,
+          y: (sy - offY) / scale
+        };
+      }
+
+      function clampMallet(m, isBottom) {
+        const minX = VPAD + VMALLET_R;
+        const maxX = VW - VPAD - VMALLET_R;
+        const midY = VH / 2;
+        const minY = isBottom ? midY + VMALLET_R + 4 : VPAD + VMALLET_R;
+        const maxY = isBottom ? VH - VPAD - VMALLET_R : midY - VMALLET_R - 4;
+        m.x = Math.max(minX, Math.min(maxX, m.x));
+        m.y = Math.max(minY, Math.min(maxY, m.y));
+      }
+
+      function resetPositions(server = 'none') {
+        p1.x = VW / 2; p1.y = VH * 0.8; p1.vx = 0; p1.vy = 0; p1.targetX = null; p1.targetY = null; p1.touchId = null;
+        p2.x = VW / 2; p2.y = VH * 0.2; p2.vx = 0; p2.vy = 0; p2.targetX = null; p2.targetY = null; p2.touchId = null;
+        puck.x = VW / 2;
+        puck.y = server === 'p1' ? VH * 0.62 : server === 'p2' ? VH * 0.38 : VH / 2;
+        puck.vx = 0; puck.vy = 0;
+        puck.trail.length = 0;
+      }
+
+      function updateScoreUI(bumpWho = null) {
+        const isGuest = mode === 'guest';
+        const topVal = isGuest ? scores.p1 : scores.p2;
+        const botVal = isGuest ? scores.p2 : scores.p1;
+        scoreTopEl.textContent = String(topVal);
+        scoreBottomEl.textContent = String(botVal);
+
+        // Rotate opponent's score only on shared single-phone 2P mode
+        scoreTopEl.classList.toggle('rotated', mode === '2p');
+        // Swap badge colors so local player's score matches their mallet color
+        scoreTopEl.style.color = isGuest ? '#22d3ee' : '#fb7185';
+        scoreTopEl.style.borderColor = isGuest ? 'rgba(34,211,238,0.45)' : 'rgba(251,113,133,0.45)';
+        scoreBottomEl.style.color = isGuest ? '#fb7185' : '#22d3ee';
+        scoreBottomEl.style.borderColor = isGuest ? 'rgba(251,113,133,0.45)' : 'rgba(34,211,238,0.45)';
+
+        if (bumpWho) {
+          const hitBottom = (!isGuest && bumpWho === 'p1') || (isGuest && bumpWho === 'p2');
+          const el = hitBottom ? scoreBottomEl : scoreTopEl;
+          el.classList.add('bump');
+          setTimeout(() => el.classList.remove('bump'), 220);
+        }
+      }
+
+      function spawnParticles(x, y, color, count = 12, speedScale = 1) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = (60 + Math.random() * 250) * speedScale;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 0.3 + Math.random() * 0.4,
+            maxLife: 0.7,
+            size: 2 + Math.random() * 3.8,
+            color
+          });
+        }
+      }
+
+      function triggerShake(strength, duration) {
+        shakeStrength = Math.max(shakeStrength, strength);
+        shakeTime = Math.max(shakeTime, duration);
+      }
+
+      function startMatch() {
+        ensureAudio();
+        scores.p1 = 0;
+        scores.p2 = 0;
+        serveTo = Math.random() < 0.5 ? 'p1' : 'p2';
+        particles.length = 0;
+        resetPositions(serveTo);
+        updateScoreUI();
+        startOverlay.classList.add('hidden');
+        waitOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        winOverlay.classList.add('hidden');
+        goalBanner.classList.remove('show');
+        state = 'playing';
+      }
+
+      function setPaused(paused, broadcast = true) {
+        if (paused && (state === 'playing' || state === 'goal')) {
+          state = 'paused';
+          pauseOverlay.classList.remove('hidden');
+          if (broadcast && (mode === 'host' || mode === 'guest')) {
+            sendNet({ t: 'pause', paused: true });
+          }
+        } else if (!paused && state === 'paused') {
+          pauseOverlay.classList.add('hidden');
+          state = goalTimer > 0 ? 'goal' : 'playing';
+          lastTime = performance.now();
+          if (broadcast && (mode === 'host' || mode === 'guest')) {
+            sendNet({ t: 'pause', paused: false });
+          }
+        }
+      }
+
+      function showWinOverlay(winner) {
+        state = 'gameover';
+        goalBanner.classList.remove('show');
+        winP1.textContent = String(scores.p1);
+        winP2.textContent = String(scores.p2);
+        const isGuest = mode === 'guest';
+        const iWon = (winner === 'p1' && !isGuest) || (winner === 'p2' && isGuest);
+
+        if (mode === '2p') {
+          winTitle.textContent = winner === 'p1' ? 'P1 (시안) 승리!' : 'P2 (코랄) 승리!';
+          winTitle.style.color = winner === 'p1' ? '#22d3ee' : '#fb7185';
+        } else {
+          winTitle.textContent = iWon ? '승리!' : '패배!';
+          winTitle.style.color = winner === 'p1' ? '#22d3ee' : '#fb7185';
+        }
+        winOverlay.classList.remove('hidden');
+        playWinSound();
+      }
+
+      function scoreGoal(scorer) {
+        scores[scorer] += 1;
+        updateScoreUI(scorer);
+        playGoalSound();
+        triggerShake(10, 0.32);
+
+        const isP1 = scorer === 'p1';
+        const color = isP1 ? '#22d3ee' : '#fb7185';
+        const gy = isP1 ? VPAD + 10 : VH - VPAD - 10;
+        spawnParticles(puck.x, gy, color, 32, 1.4);
+
+        goalBanner.textContent = mode === 'host' ? (isP1 ? 'GOAL!' : '실점!') : 'GOAL!';
+        goalBanner.style.color = color;
+        goalBanner.classList.add('show');
+
+        serveTo = isP1 ? 'p2' : 'p1';
+
+        if (mode === 'host') {
+          sendNet({ t: 'goal', scorer, s1: scores.p1, s2: scores.p2, x: puck.x, y: gy });
+        }
+
+        if (scores[scorer] >= targetScore) {
+          state = 'gameover';
+          setTimeout(() => {
+            if (mode === 'host') {
+              sendNet({ t: 'win', winner: scorer, s1: scores.p1, s2: scores.p2 });
+            }
+            showWinOverlay(scorer);
+          }, 700);
+        } else {
+          state = 'goal';
+          goalTimer = 1.0;
+        }
+      }
+
+      // Guest helper to send normalized bottom-relative paddle position
+      function sendGuestMove(vx, vy) {
+        const now = performance.now();
+        if (now - lastSendTime < 14) return;
+        lastSendTime = now;
+        const clampedX = Math.max(VPAD + VMALLET_R, Math.min(VW - VPAD - VMALLET_R, vx));
+        const clampedY = Math.max(VH / 2 + VMALLET_R + 4, Math.min(VH - VPAD - VMALLET_R, vy));
+        sendNet({ t: 'move', nx: clampedX / VW, ny: clampedY / VH });
+      }
+
+      // Touch input
+      canvas.addEventListener('touchstart', (e) => {
+        if (state !== 'playing' && state !== 'goal') return;
+        e.preventDefault();
+        ensureAudio();
+
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          const v = screenToVirtual(t.clientX, t.clientY);
+
+          if (mode === 'guest') {
+            if (p2.touchId === null) {
+              p2.touchId = t.identifier;
+              sendGuestMove(v.x, v.y);
+            }
+          } else if (v.y >= VH / 2) {
+            if (p1.touchId === null) {
+              p1.touchId = t.identifier;
+              p1.targetX = v.x; p1.targetY = v.y;
+            }
+          } else if (mode === '2p') {
+            if (p2.touchId === null) {
+              p2.touchId = t.identifier;
+              p2.targetX = v.x; p2.targetY = v.y;
+            }
+          }
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (state !== 'playing' && state !== 'goal') return;
+        e.preventDefault();
+
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          const v = screenToVirtual(t.clientX, t.clientY);
+          if (mode === 'guest' && t.identifier === p2.touchId) {
+            sendGuestMove(v.x, v.y);
+          } else if (t.identifier === p1.touchId) {
+            p1.targetX = v.x; p1.targetY = v.y;
+          } else if (t.identifier === p2.touchId && mode === '2p') {
+            p2.targetX = v.x; p2.targetY = v.y;
+          }
+        }
+      }, { passive: false });
+
+      function endTouch(e) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === p1.touchId) { p1.touchId = null; p1.targetX = null; p1.targetY = null; }
+          if (t.identifier === p2.touchId) { p2.touchId = null; p2.targetX = null; p2.targetY = null; }
+        }
+      }
+      canvas.addEventListener('touchend', endTouch);
+      canvas.addEventListener('touchcancel', endTouch);
+
+      // Mouse fallback for desktop
+      let mouseActive = null;
+      canvas.addEventListener('mousedown', (e) => {
+        if (state !== 'playing' && state !== 'goal') return;
+        ensureAudio();
+        const v = screenToVirtual(e.clientX, e.clientY);
+        if (mode === 'guest') {
+          mouseActive = 'guest';
+          sendGuestMove(v.x, v.y);
+        } else if (v.y >= VH / 2) {
+          mouseActive = 'p1';
+          p1.targetX = v.x; p1.targetY = v.y;
+        } else if (mode === '2p') {
+          mouseActive = 'p2';
+          p2.targetX = v.x; p2.targetY = v.y;
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseActive || (state !== 'playing' && state !== 'goal')) return;
+        const v = screenToVirtual(e.clientX, e.clientY);
+        if (mouseActive === 'guest') {
+          sendGuestMove(v.x, v.y);
+        } else if (mouseActive === 'p1') {
+          p1.targetX = v.x; p1.targetY = v.y;
+        } else if (mouseActive === 'p2' && mode === '2p') {
+          p2.targetX = v.x; p2.targetY = v.y;
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (mouseActive === 'p1') { p1.targetX = null; p1.targetY = null; }
+        if (mouseActive === 'p2') { p2.targetX = null; p2.targetY = null; }
+        mouseActive = null;
+      });
+
+      // Keyboard controls (desktop testing)
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+        keys[e.code] = true;
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (state === 'playing' || state === 'goal') setPaused(true);
+          else if (state === 'paused') setPaused(false);
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      function updateMallet(m, isBottom, dt) {
+        const prevX = m.x;
+        const prevY = m.y;
+
+        if (m.targetX !== null && m.targetY !== null) {
+          const follow = 0.56;
+          m.x += (m.targetX - m.x) * follow;
+          m.y += (m.targetY - m.y) * follow;
+        } else if (mode !== 'host' || isBottom) {
+          const kbSpeed = 480;
+          let dx = 0, dy = 0;
+          if (isBottom) {
+            if (keys['ArrowLeft']) dx -= 1;
+            if (keys['ArrowRight']) dx += 1;
+            if (keys['ArrowUp']) dy -= 1;
+            if (keys['ArrowDown']) dy += 1;
+          } else if (mode === '2p') {
+            if (keys['KeyA']) dx -= 1;
+            if (keys['KeyD']) dx += 1;
+            if (keys['KeyW']) dy -= 1;
+            if (keys['KeyS']) dy += 1;
+          }
+          if (dx || dy) {
+            const len = Math.hypot(dx, dy);
+            m.x += (dx / len) * kbSpeed * dt;
+            m.y += (dy / len) * kbSpeed * dt;
+          }
+        }
+
+        clampMallet(m, isBottom);
+        m.vx = (m.x - prevX) / Math.max(dt, 0.0001);
+        m.vy = (m.y - prevY) / Math.max(dt, 0.0001);
+      }
+
+      function updateAI(dt) {
+        const prevX = p2.x;
+        const prevY = p2.y;
+        const maxSpeed = 460;
+        let gx = VW / 2;
+        let gy = VH * 0.16;
+
+        if (puck.y < VH * 0.52) {
+          gx = puck.x + puck.vx * 0.08;
+          gy = Math.max(VPAD + VMALLET_R + 6, puck.y - VPUCK_R - 6);
+          if (puck.vy > 20 && puck.y > VH * 0.25) gy = Math.min(VH / 2 - VMALLET_R - 10, puck.y + 8);
+        } else {
+          gx = VW / 2 + (puck.x - VW / 2) * 0.58;
+          gy = VH * 0.15;
+        }
+
+        const dx = gx - p2.x;
+        const dy = gy - p2.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 2) {
+          const step = Math.min(dist, maxSpeed * dt);
+          p2.x += (dx / dist) * step;
+          p2.y += (dy / dist) * step;
+        }
+        clampMallet(p2, false);
+        p2.vx = (p2.x - prevX) / Math.max(dt, 0.0001);
+        p2.vy = (p2.y - prevY) / Math.max(dt, 0.0001);
+      }
+
+      function collideMallet(m) {
+        const dx = puck.x - m.x;
+        const dy = puck.y - m.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = VPUCK_R + VMALLET_R;
+        if (dist >= minDist) return;
+
+        const nx = dist > 0.0001 ? dx / dist : 0;
+        const ny = dist > 0.0001 ? dy / dist : 1;
+        const overlap = minDist - dist;
+        puck.x += nx * (overlap + 0.5);
+        puck.y += ny * (overlap + 0.5);
+
+        const rvx = puck.vx - m.vx;
+        const rvy = puck.vy - m.vy;
+        const relNormal = rvx * nx + rvy * ny;
+
+        if (relNormal < 0) {
+          const impulse = -1.88 * relNormal;
+          puck.vx += impulse * nx + m.vx * 0.35;
+          puck.vy += impulse * ny + m.vy * 0.35;
+
+          const imp = Math.min(1, Math.abs(relNormal) / 900);
+          playHitSound(imp);
+          const hx = m.x + nx * VMALLET_R;
+          const hy = m.y + ny * VMALLET_R;
+          spawnParticles(hx, hy, m.color, 8, 0.65 + imp * 0.5);
+          if (imp > 0.5) triggerShake(3.5, 0.08);
+          if (mode === 'host') sendNet({ t: 'hit', x: hx, y: hy, c: m.color, imp });
+        } else {
+          puck.vx += nx * 160 + m.vx * 0.25;
+          puck.vy += ny * 160 + m.vy * 0.25;
+        }
+
+        const maxSpd = 1280;
+        const spd = Math.hypot(puck.vx, puck.vy);
+        if (spd > maxSpd) {
+          puck.vx *= maxSpd / spd;
+          puck.vy *= maxSpd / spd;
+        }
+      }
+
+      function stepPhysics(dt) {
+        const substeps = 4;
+        const sdt = dt / substeps;
+        const gL = VW / 2 - VGOAL_HALF;
+        const gR = VW / 2 + VGOAL_HALF;
+
+        for (let s = 0; s < substeps; s++) {
+          puck.x += puck.vx * sdt;
+          puck.y += puck.vy * sdt;
+
+          const damp = Math.pow(0.86, sdt);
+          puck.vx *= damp;
+          puck.vy *= damp;
+
+          if (puck.x - VPUCK_R < VPAD) {
+            puck.x = VPAD + VPUCK_R;
+            puck.vx = Math.abs(puck.vx) * 0.92;
+            const imp = Math.min(1, Math.abs(puck.vx) / 700);
+            if (imp > 0.08) {
+              playWallSound(imp);
+              spawnParticles(VPAD, puck.y, '#94a3b8', 5, 0.45);
+              if (mode === 'host') sendNet({ t: 'wall', x: VPAD, y: puck.y, imp });
+            }
+          } else if (puck.x + VPUCK_R > VW - VPAD) {
+            puck.x = VW - VPAD - VPUCK_R;
+            puck.vx = -Math.abs(puck.vx) * 0.92;
+            const imp = Math.min(1, Math.abs(puck.vx) / 700);
+            if (imp > 0.08) {
+              playWallSound(imp);
+              spawnParticles(VW - VPAD, puck.y, '#94a3b8', 5, 0.45);
+              if (mode === 'host') sendNet({ t: 'wall', x: VW - VPAD, y: puck.y, imp });
+            }
+          }
+
+          const inGoalX = puck.x > gL + VPUCK_R * 0.25 && puck.x < gR - VPUCK_R * 0.25;
+
+          if (puck.y - VPUCK_R < VPAD) {
+            if (inGoalX) {
+              if (puck.y < VPAD - VPUCK_R * 0.4) { scoreGoal('p1'); return; }
+            } else {
+              puck.y = VPAD + VPUCK_R;
+              puck.vy = Math.abs(puck.vy) * 0.92;
+              const imp = Math.min(1, Math.abs(puck.vy) / 700);
+              if (imp > 0.08) { playWallSound(imp); spawnParticles(puck.x, VPAD, '#fb7185', 5, 0.45); }
+            }
+          }
+
+          if (puck.y + VPUCK_R > VH - VPAD) {
+            if (inGoalX) {
+              if (puck.y > VH - VPAD + VPUCK_R * 0.4) { scoreGoal('p2'); return; }
+            } else {
+              puck.y = VH - VPAD - VPUCK_R;
+              puck.vy = -Math.abs(puck.vy) * 0.92;
+              const imp = Math.min(1, Math.abs(puck.vy) / 700);
+              if (imp > 0.08) { playWallSound(imp); spawnParticles(puck.x, VH - VPAD, '#22d3ee', 5, 0.45); }
+            }
+          }
+
+          const posts = [
+            { x: gL, y: VPAD }, { x: gR, y: VPAD },
+            { x: gL, y: VH - VPAD }, { x: gR, y: VH - VPAD }
+          ];
+          for (const post of posts) {
+            const dx = puck.x - post.x;
+            const dy = puck.y - post.y;
+            const d = Math.hypot(dx, dy);
+            if (d < VPUCK_R + 5 && d > 0.001) {
+              const nx = dx / d, ny = dy / d;
+              puck.x = post.x + nx * (VPUCK_R + 5);
+              puck.y = post.y + ny * (VPUCK_R + 5);
+              const dot = puck.vx * nx + puck.vy * ny;
+              if (dot < 0) { puck.vx -= 1.85 * dot * nx; puck.vy -= 1.85 * dot * ny; }
+            }
+          }
+
+          collideMallet(p1);
+          collideMallet(p2);
+        }
+
+        puck.trail.push({ x: puck.x, y: puck.y });
+        if (puck.trail.length > 10) puck.trail.shift();
+      }
+
+      function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= Math.pow(0.18, dt);
+          pt.vy *= Math.pow(0.18, dt);
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        ctx.save();
+        ctx.fillStyle = '#060913';
+        ctx.fillRect(0, 0, cw, ch);
+
+        if (shakeTime > 0) {
+          const mag = shakeStrength * (shakeTime / 0.32);
+          ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+        }
+
+        ctx.translate(offX, offY);
+        ctx.scale(scale, scale);
+
+        // If Guest, rotate table 180 deg so Guest plays upright from the bottom of their own screen
+        const isGuest = mode === 'guest';
+        if (isGuest) {
+          ctx.translate(VW, VH);
+          ctx.rotate(Math.PI);
+        }
+
+        // Table background
+        ctx.fillStyle = '#0a1020';
+        ctx.fillRect(0, 0, VW, VH);
+
+        const bgGrad = ctx.createRadialGradient(VW / 2, VH / 2, 10, VW / 2, VH / 2, VH * 0.55);
+        bgGrad.addColorStop(0, 'rgba(30, 58, 138, 0.24)');
+        bgGrad.addColorStop(0.55, 'rgba(15, 23, 42, 0.1)');
+        bgGrad.addColorStop(1, 'rgba(2, 6, 23, 0.45)');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = VPAD; x < VW - VPAD; x += 40) { ctx.moveTo(x, VPAD); ctx.lineTo(x, VH - VPAD); }
+        for (let y = VPAD; y < VH - VPAD; y += 40) { ctx.moveTo(VPAD, y); ctx.lineTo(VW - VPAD, y); }
+        ctx.stroke();
+
+        const midY = VH / 2;
+        const gL = VW / 2 - VGOAL_HALF;
+        const gR = VW / 2 + VGOAL_HALF;
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(VPAD, midY); ctx.lineTo(VW - VPAD, midY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(VW / 2, midY, 64, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.beginPath();
+        ctx.arc(VW / 2, midY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Goal creases
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+        ctx.beginPath(); ctx.arc(VW / 2, VPAD, VGOAL_HALF, 0, Math.PI); ctx.stroke();
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+        ctx.beginPath(); ctx.arc(VW / 2, VH - VPAD, VGOAL_HALF, Math.PI, Math.PI * 2); ctx.stroke();
+
+        // Neon borders
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#fb7185';
+        ctx.shadowColor = 'rgba(251, 113, 133, 0.65)';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(VPAD, VPAD); ctx.lineTo(gL, VPAD);
+        ctx.moveTo(gR, VPAD); ctx.lineTo(VW - VPAD, VPAD);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#22d3ee';
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.65)';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(VPAD, VH - VPAD); ctx.lineTo(gL, VH - VPAD);
+        ctx.moveTo(gR, VH - VPAD); ctx.lineTo(VW - VPAD, VH - VPAD);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(VPAD, VPAD); ctx.lineTo(VPAD, VH - VPAD);
+        ctx.moveTo(VW - VPAD, VPAD); ctx.lineTo(VW - VPAD, VH - VPAD);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Goal zones
+        const tg = ctx.createLinearGradient(0, 0, 0, VPAD + 18);
+        tg.addColorStop(0, 'rgba(251, 113, 133, 0.42)');
+        tg.addColorStop(1, 'rgba(251, 113, 133, 0)');
+        ctx.fillStyle = tg;
+        ctx.fillRect(gL, 0, VGOAL_W, VPAD + 18);
+
+        const bg = ctx.createLinearGradient(0, VH, 0, VH - VPAD - 18);
+        bg.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
+        bg.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(gL, VH - VPAD - 18, VGOAL_W, VPAD + 18);
+
+        // Posts
+        ctx.fillStyle = '#f8fafc';
+        [[gL, VPAD], [gR, VPAD], [gL, VH - VPAD], [gR, VH - VPAD]].forEach(([px, py]) => {
+          ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Puck trail
+        for (let i = 0; i < puck.trail.length; i++) {
+          const t = puck.trail[i];
+          const a = ((i + 1) / puck.trail.length) * 0.28;
+          const r = VPUCK_R * (0.45 + ((i + 1) / puck.trail.length) * 0.5);
+          ctx.fillStyle = `rgba(248, 250, 252, ${a})`;
+          ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Particles
+        for (const pt of particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Mallets & puck
+        drawMallet(p2);
+        drawMallet(p1);
+        drawPuck();
+
+        ctx.restore();
+      }
+
+      function drawMallet(m) {
+        ctx.save();
+        ctx.shadowColor = m.glow;
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(m.x, m.y, VMALLET_R, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = m.color;
+        ctx.beginPath(); ctx.arc(m.x, m.y, VMALLET_R - 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = m.color;
+        ctx.beginPath(); ctx.arc(m.x, m.y, VMALLET_R * 0.44, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(m.x, m.y, VMALLET_R * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPuck() {
+        ctx.save();
+        ctx.shadowColor = 'rgba(248, 250, 252, 0.75)';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(puck.x, puck.y, VPUCK_R, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(puck.x, puck.y, VPUCK_R * 0.65, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(puck.x, puck.y, VPUCK_R * 0.25, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+        if (state === 'playing') {
+          if (mode === 'guest') {
+            updateParticles(dt);
+          } else {
+            updateMallet(p1, true, dt);
+            if (mode === 'ai') updateAI(dt);
+            else updateMallet(p2, false, dt);
+            stepPhysics(dt);
+            updateParticles(dt);
+
+            if (mode === 'host' && now - lastSendTime >= 16) {
+              lastSendTime = now;
+              sendNet({
+                t: 'state',
+                p1x: p1.x, p1y: p1.y,
+                p2x: p2.x, p2y: p2.y,
+                px: puck.x, py: puck.y,
+                s1: scores.p1, s2: scores.p2
+              });
+            }
+          }
+        } else if (state === 'goal') {
+          updateParticles(dt);
+          if (mode !== 'guest') {
+            goalTimer -= dt;
+            if (goalTimer <= 0) {
+              goalBanner.classList.remove('show');
+              resetPositions(serveTo);
+              state = 'playing';
+            }
+          }
+        } else {
+          updateParticles(dt);
+        }
+
+        draw();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      // UI event listeners
+      document.getElementById('lobbyTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-tab]');
+        if (!btn) return;
+        const tab = btn.dataset.tab;
+        e.currentTarget.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        document.getElementById('tabOnline').classList.toggle('active', tab === 'online');
+        document.getElementById('tabLocal').classList.toggle('active', tab === 'local');
+      });
+
+      function bindTargetSeg(segId) {
+        document.getElementById(segId).addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-target]');
+          if (!btn) return;
+          targetScore = Number(btn.dataset.target) || 7;
+          document.querySelectorAll('[data-target]').forEach((b) => {
+            b.classList.toggle('active', Number(b.dataset.target) === targetScore);
+          });
+        });
+      }
+      bindTargetSeg('targetSegOnline');
+      bindTargetSeg('targetSegLocal');
+
+      document.getElementById('localModeSeg').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-mode]');
+        if (!btn) return;
+        localMode = btn.dataset.mode;
+        e.currentTarget.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      joinCodeInput.addEventListener('input', () => {
+        joinCodeInput.value = joinCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      });
+      joinCodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinRoom();
+      });
+
+      btnCreateRoom.addEventListener('click', () => createRoom(0));
+      btnJoinRoom.addEventListener('click', joinRoom);
+      btnCancelRoom.addEventListener('click', returnToLobby);
+
+      btnCopyCode.addEventListener('click', () => {
+        copyText(roomCode).then(() => showToast(`방 코드 ${roomCode} 복사됨`));
+      });
+
+      btnShareCode.addEventListener('click', () => {
+        const baseUrl = window.location.href.split('#')[0];
+        const shareText = `네온 에어하키 방 코드: ${roomCode}`;
+        const shareUrl = `${baseUrl}#ROOM=${roomCode}`;
+        if (navigator.share) {
+          navigator.share({ title: '네온 에어하키', text: shareText, url: shareUrl }).catch(() => {});
+        } else {
+          copyText(`${shareText}\n${shareUrl}`).then(() => showToast('초대 문구를 복사했어요!'));
+        }
+      });
+
+      btnStartLocal.addEventListener('click', () => {
+        cleanupNetwork();
+        mode = localMode;
+        startMatch();
+      });
+
+      btnRematch.addEventListener('click', () => {
+        if (mode === 'host') {
+          startMatch();
+          sendNet({ t: 'start', targetScore, serveTo });
+        } else if (mode === 'guest') {
+          sendNet({ t: 'rematch' });
+          showToast('재대결 요청을 보냈어요!');
+        } else {
+          startMatch();
+        }
+      });
+
+      btnRestartFromPause.addEventListener('click', () => {
+        if (mode === 'guest') {
+          sendNet({ t: 'rematch' });
+          setPaused(false);
+        } else {
+          startMatch();
+          if (mode === 'host') sendNet({ t: 'start', targetScore, serveTo });
+        }
+      });
+
+      btnResume.addEventListener('click', () => setPaused(false));
+      btnMenuFromPause.addEventListener('click', returnToLobby);
+      btnMenuFromWin.addEventListener('click', returnToLobby);
+
+      btnPause.addEventListener('click', () => {
+        if (state === 'playing' || state === 'goal') setPaused(true);
+        else if (state === 'paused') setPaused(false);
+      });
+
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        iconSoundOn.style.display = soundEnabled ? 'block' : 'none';
+        iconSoundOff.style.display = soundEnabled ? 'none' : 'block';
+        try { localStorage.setItem('neon_air_hockey_sound', soundEnabled ? '1' : '0'); } catch (_) {}
+        if (soundEnabled) playTone(520, 0.08, 'sine', 0.1);
+      });
+
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+      window.onload = () => {
+        loadSettings();
+        resize();
+        resetPositions('none');
+        lastTime = performance.now();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
